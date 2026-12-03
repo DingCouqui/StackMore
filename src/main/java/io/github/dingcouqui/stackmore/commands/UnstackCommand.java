@@ -67,7 +67,7 @@ public class UnstackCommand implements CommandExecutor {
     /**
      * 从特殊堆叠中解压物品到玩家背包。
      *
-     * <p>放置策略：优先补满已有同种格子 → 填入空格 → 溢出掉落。</p>
+     * <p>放置策略：优先补满已有的普通同种堆叠（与新建物品完全一致者）→ 填入空格 → 溢出掉落。</p>
      *
      * @param player         玩家
      * @param hand           当前特殊堆叠物品
@@ -98,19 +98,31 @@ public class UnstackCommand implements CommandExecutor {
     }
 
     /**
-     * Fill existing partial stacks of the same material in inventory.
+     * Top up existing plain stacks of the same material in the inventory.
+     *
+     * <p>A slot is eligible only when it holds the exact same vanilla item as a
+     * freshly created one: same {@link Material} and equal data components,
+     * checked via {@link ItemStack#isSimilar(ItemStack)}. This skips stacks
+     * carrying any metadata/components — third-party PDC tags (e.g.
+     * Infinite-Blocks), custom names, lore, enchantments, container contents,
+     * banner patterns, {@code minecraft:custom_data}, etc. Merging decompressed
+     * items into such a stack would copy that data onto every added item and
+     * could duplicate or propagate it.</p>
      *
      * @return remaining items that could not be placed
      */
     private static int fillExistingStacks(PlayerInventory inv, Material material,
                                           int remaining, int heldSlot) {
+        ItemStack plainItem = new ItemStack(material, 1);
+        int maxStackSize = plainItem.getMaxStackSize();
         for (int i = 0; i < 36; i++) {
             if (i == heldSlot) continue;
             ItemStack item = inv.getItem(i);
             if (item != null && item.getType() == material
                     && !StackItemManager.isSpecialStack(item)
-                    && item.getAmount() < 64) {
-                int canAdd = 64 - item.getAmount();
+                    && item.isSimilar(plainItem)
+                    && item.getAmount() < maxStackSize) {
+                int canAdd = maxStackSize - item.getAmount();
                 int add = Math.min(canAdd, remaining);
                 item.setAmount(item.getAmount() + add);
                 remaining -= add;
